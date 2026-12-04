@@ -128,16 +128,18 @@ ExecutionEngine::ExecutionEngine() {
     auto JTMB = llvm::orc::JITTargetMachineBuilder::detectHost();
     PRAJNA_VERIFY(JTMB);
     JTMB->getOptions().AllowFPOpFusion = llvm::FPOpFusion::Fast;
-    JTMB->getOptions().UnsafeFPMath = true;
+    // LLVM 22 removed TargetOptions::UnsafeFPMath. These are the assumptions it used to enable.
+    JTMB->getOptions().NoInfsFPMath = true;
+    JTMB->getOptions().NoNaNsFPMath = true;
+    JTMB->getOptions().NoSignedZerosFPMath = true;
     lljit_builder.setJITTargetMachineBuilder(*JTMB);
 
 #ifdef __APPLE__
     // TODO(zhangzhimin): 目前不是用自定的ObjectLinkingLayer会存在未知问题
-    lljit_builder.setObjectLinkingLayerCreator(
-        [=](llvm::orc::ExecutionSession &ES, const llvm::Triple &TT) {
-            auto ll = std::make_unique<llvm::orc::ObjectLinkingLayer>(ES);
-            return std::move(ll);
-        });
+    lljit_builder.setObjectLinkingLayerCreator([](llvm::orc::ExecutionSession &ES) {
+        auto ll = std::make_unique<llvm::orc::ObjectLinkingLayer>(ES);
+        return std::move(ll);
+    });
 #endif
     // TODO(zhangzhimin): 下面的代码会导致程序崩溃， 但可以正确的打印出汇编代码
     //    lljit_builder.setObjectLinkingLayerCreator(

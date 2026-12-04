@@ -110,10 +110,11 @@ std::string GpuCompiler::CompileToPTXCode(llvm::Module* llvm_module, std::string
     PRAJNA_ASSERT(target, "Target not found: " + error_msg);
 
     llvm::TargetOptions opts;
+    llvm::Triple triple(target_triple);
     std::unique_ptr<llvm::TargetMachine> target_machine(
-        target->createTargetMachine(target_triple, sm_version, "", opts, llvm::Reloc::PIC_));
+        target->createTargetMachine(triple, sm_version, "", opts, llvm::Reloc::PIC_));
 
-    llvm_module->setTargetTriple(target_triple);
+    llvm_module->setTargetTriple(triple);
     llvm_module->setDataLayout(target_machine->createDataLayout());
 
     // 生成 Assembly code
@@ -160,11 +161,12 @@ std::string GpuCompiler::CompileToHSACO(llvm::Module* llvm_module, std::string n
     PRAJNA_ASSERT(target, "Target not found: " + error_msg);
 
     llvm::TargetOptions opts;
+    llvm::Triple triple(target_triple);
     std::unique_ptr<llvm::TargetMachine> target_machine(
-        target->createTargetMachine(target_triple, sm_version, "", opts, llvm::Reloc::PIC_));
+        target->createTargetMachine(triple, sm_version, "", opts, llvm::Reloc::PIC_));
 
     // Set target triple and data layout
-    llvm_module->setTargetTriple(target_triple);
+    llvm_module->setTargetTriple(triple);
     llvm_module->setDataLayout(target_machine->createDataLayout());
 
     // 输出 IR 供调试用

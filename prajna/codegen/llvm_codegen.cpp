@@ -469,13 +469,25 @@ class LlvmCodegen : public prajna::ir::Visitor {
         }
     }
 
+    /// @brief load/store的对齐. 向量只按元素类型对齐, 而不是llvm默认的按整个向量对齐,
+    /// 这样可以从数组的任意元素位置读写向量(对应x86的movups, 地址对齐时与movaps同速)
+    static llvm::Align GetLoadStoreAlign(llvm::Type *llvm_type,
+                                         llvm::BasicBlock *llvm_basic_block) {
+        const auto &llvm_data_layout = llvm_basic_block->getModule()->getDataLayout();
+        if (auto llvm_vector_type = llvm::dyn_cast<llvm::VectorType>(llvm_type)) {
+            return llvm_data_layout.getABITypeAlign(llvm_vector_type->getElementType());
+        }
+        return llvm_data_layout.getABITypeAlign(llvm_type);
+    }
+
     void Visit(std::shared_ptr<ir::LoadPointer> ir_load_pointer) override {
         auto llvm_basic_block = GetLlvmBasicBlock(ir_load_pointer);
         PRAJNA_ASSERT(ir_load_pointer->type->llvm_type);
         PRAJNA_ASSERT(ir_load_pointer->Pointer()->llvm_value);
+        auto llvm_type = ir_load_pointer->type->llvm_type;
         auto llvm_load_ptr =
-            new llvm::LoadInst(ir_load_pointer->type->llvm_type,
-                               ir_load_pointer->Pointer()->llvm_value, "", llvm_basic_block);
+            new llvm::LoadInst(llvm_type, ir_load_pointer->Pointer()->llvm_value, "", false,
+                               GetLoadStoreAlign(llvm_type, llvm_basic_block), llvm_basic_block);
         ir_load_pointer->llvm_value = llvm_load_ptr;
     }
 
@@ -484,9 +496,10 @@ class LlvmCodegen : public prajna::ir::Visitor {
         PRAJNA_ASSERT(ir_store_pointer->Value()->llvm_value);
         PRAJNA_ASSERT(ir_store_pointer->Pointer()->llvm_value);
 
-        auto llvm_store_ptr =
-            new llvm::StoreInst(ir_store_pointer->Value()->llvm_value,
-                                ir_store_pointer->Pointer()->llvm_value, false, llvm_basic_block);
+        auto llvm_value = ir_store_pointer->Value()->llvm_value;
+        auto llvm_store_ptr = new llvm::StoreInst(
+            llvm_value, ir_store_pointer->Pointer()->llvm_value, false,
+            GetLoadStoreAlign(llvm_value->getType(), llvm_basic_block), llvm_basic_block);
         ir_store_pointer->llvm_value = llvm_store_ptr;
     }
 

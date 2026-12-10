@@ -4,6 +4,14 @@
 #include <fstream>
 
 #include "boost/algorithm/string.hpp"
+#include "llvm/IR/LegacyPassManager.h"
+#include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm-c/Target.h"
+#include "llvm/Target/TargetMachine.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/Transforms/Utils/Cloning.h"
 #include "prajna/assert.hpp"
 #include "prajna/codegen/llvm_codegen.h"
 #include "prajna/exception.hpp"
@@ -15,6 +23,53 @@
 #include "prajna/transform/utility.hpp"
 
 namespace prajna {
+
+namespace {
+
+// 把已优化的 LLVM 模块克隆后编译成宿主汇编。克隆是为了不改动即将交给 JIT 的原模块。
+std::string EmitHostAssembly(llvm::Module* llvm_module) {
+    LLVMInitializeNativeTarget();
+    LLVMInitializeNativeAsmPrinter();
+    LLVMInitializeNativeAsmParser();
+
+    auto triple = llvm::Triple(llvm::sys::getDefaultTargetTriple());
+    std::string error;
+    auto* target = llvm::TargetRegistry::lookupTarget(triple, error);
+    if (!target) {
+        return {};
+    }
+
+    llvm::TargetOptions options;
+    // 与 JIT 相同，按本机 CPU 出汇编。"native" 不是合法处理器名，会被忽略成通用指令。
+    const auto cpu = llvm::sys::getHostCPUName().str();
+    std::string features;
+    for (const auto& feature : llvm::sys::getHostCPUFeatures()) {
+        features += feature.getValue() ? '+' : '-';
+        features += feature.getKey().str();
+        features.push_back(',');
+    }
+    std::unique_ptr<llvm::TargetMachine> target_machine(
+        target->createTargetMachine(triple, cpu, features, options, std::nullopt));
+    if (!target_machine) {
+        return {};
+    }
+
+    auto clone = llvm::CloneModule(*llvm_module);
+    clone->setTargetTriple(triple);
+    clone->setDataLayout(target_machine->createDataLayout());
+
+    llvm::SmallString<0> buffer;
+    llvm::raw_svector_ostream stream(buffer);
+    llvm::legacy::PassManager pass_manager;
+    if (target_machine->addPassesToEmitFile(pass_manager, stream, nullptr,
+                                            llvm::CodeGenFileType::AssemblyFile)) {
+        return {};
+    }
+    pass_manager.run(*clone);
+    return std::string(stream.str());
+}
+
+}  // namespace
 
 namespace {
 
@@ -110,6 +165,9 @@ void Compiler::GenLlvm(std::shared_ptr<ir::Module> ir_module) {
 #ifdef PRAJNA_ENABLE_LLVM_DUMP
     ir_module->llvm_module->dump();
 #endif
+    if (this->capture_assembly && ir_llvm_optimize_module->llvm_module) {
+        this->captured_assembly = EmitHostAssembly(ir_llvm_optimize_module->llvm_module);
+    }
     jit_engine->AddIRModule(ir_llvm_optimize_module);
 }
 

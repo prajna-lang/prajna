@@ -1069,7 +1069,11 @@ class Call : public Instruction {
         std::shared_ptr<Call> self(new Call);
         self->OperandResize(1 + arguments.size());
         self->Function(ir_value);
+        // 普通函数是“函数指针”；inline asm 的类型本身就是 FunctionType。
         auto ir_function_type = ir_value->GetFunctionType();
+        if (!ir_function_type) {
+            ir_function_type = Cast<FunctionType>(ir_value->type);
+        }
         PRAJNA_ASSERT(ir_function_type);
         PRAJNA_ASSERT(ir_function_type->parameter_types.size() == arguments.size());
         int64_t i = 0;

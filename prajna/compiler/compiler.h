@@ -82,6 +82,10 @@ class Compiler : public std::enable_shared_from_this<Compiler> {
     std::shared_ptr<Logger> logger = nullptr;
 
     Settings settings;
+
+    // 为 true 时，GenLlvm 在交给 JIT 之前把优化后的宿主模块打印成汇编，存入 captured_assembly。
+    bool capture_assembly = false;
+    std::string captured_assembly;
 };
 
 }  // namespace prajna

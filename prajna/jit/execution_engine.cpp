@@ -109,7 +109,7 @@ uint16_t htons_wrapper_macos(uint16_t hostshort) { return htons(hostshort); }
 ExecutionEngine::ExecutionEngine() {
     LLVMInitializeNativeTarget();
     LLVMInitializeNativeAsmPrinter();
-    // LLVMInitializeNativeAsmParser();
+    LLVMInitializeNativeAsmParser();
 #ifdef PRAJNA_WITH_CUDA
     // 初始化NVPTX目标
     LLVMInitializeNVPTXTarget();

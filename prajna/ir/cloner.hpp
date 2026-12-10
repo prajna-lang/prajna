@@ -335,6 +335,17 @@ class FunctionCloner : public Visitor {
         this->value_dict[ir_bit_cast] = ir_new;
     }
 
+    void Visit(std::shared_ptr<InlineAsm> ir_inline_asm) override {
+        if (value_dict[ir_inline_asm]) {
+            return;
+        }
+        auto ir_new = InlineAsm::Create(Cast<FunctionType>(ir_inline_asm->type),
+                                        ir_inline_asm->str_asm, ir_inline_asm->str_constrains);
+        ir_new->has_side_effects = ir_inline_asm->has_side_effects;
+        ir_new->is_align_stack = ir_inline_asm->is_align_stack;
+        this->value_dict[ir_inline_asm] = ir_new;
+    }
+
     void Visit(std::shared_ptr<Call> ir_call) override {
         if (value_dict[ir_call]) {
             return;

@@ -423,16 +423,26 @@ class LlvmCodegen : public prajna::ir::Visitor {
 
     void Visit(std::shared_ptr<ir::Call> ir_call) override {
         auto llvm_basic_block = GetLlvmBasicBlock(ir_call);
-        auto ir_function_type = ir_call->Function()->GetFunctionType();
+        auto ir_callee = ir_call->Function();
+        std::shared_ptr<ir::FunctionType> ir_function_type;
+        if (auto ir_inline_asm = Cast<ir::InlineAsm>(ir_callee)) {
+            this->EmitType(ir_inline_asm->type);
+            if (!ir_inline_asm->llvm_value) {
+                ir_inline_asm->ApplyVisitor(this->shared_from_this());
+            }
+            ir_function_type = Cast<ir::FunctionType>(ir_inline_asm->type);
+        } else {
+            ir_function_type = ir_callee->GetFunctionType();
+        }
         auto llvm_arguments = To<std::vector<llvm::Value *>>(
             (ir_call->Arguments() | std::ranges::views::transform([this](auto ir_argument) {
                  return ir_argument->llvm_value;
              })));
-        PRAJNA_ASSERT(ir_call->Function()->GetFunctionType()->llvm_type);
-        PRAJNA_ASSERT(ir_call->Function()->llvm_value);
+        PRAJNA_ASSERT(ir_function_type && ir_function_type->llvm_type);
+        PRAJNA_ASSERT(ir_callee->llvm_value);
         ir_call->llvm_value = llvm::CallInst::Create(
-            static_cast<llvm::FunctionType *>(ir_call->Function()->GetFunctionType()->llvm_type),
-            ir_call->Function()->llvm_value, llvm_arguments, "", llvm_basic_block);
+            static_cast<llvm::FunctionType *>(ir_function_type->llvm_type), ir_callee->llvm_value,
+            llvm_arguments, "", llvm_basic_block);
     }
 
     void Visit(std::shared_ptr<ir::Select> ir_select) override {
@@ -835,6 +845,7 @@ inline void LinkNvptxLibdeviceBitcodeFiles(llvm::Module &llvm_module, llvm::LLVM
 void GenerateLlvmPass(std::shared_ptr<ir::Module> ir_module) {
     LLVMInitializeNativeTarget();
     LLVMInitializeNativeAsmPrinter();
+    LLVMInitializeNativeAsmParser();
 
     auto JTMB = llvm::orc::JITTargetMachineBuilder::detectHost();
     PRAJNA_VERIFY(JTMB);
